@@ -1,16 +1,23 @@
 # Promemoria: idee e scadenze dal telefono al PC
 
 Con questa app appunti un'idea o una scadenza in pochi secondi dal telefono, in qualsiasi momento.
-Ogni nota viene salvata **in un file sul tuo PC**, divisa per **ambito** e **scadenza**.
+Ogni nota viene salvata **in un file sul PC**, divisa per **ambito** e **scadenza**.
 I promemoria arrivano come **notifiche** sul telefono.
 
+Un'unica app può essere collegata a **più scadenzari su PC diversi**: per esempio
+🏠 **Personale** sul PC di casa e 💼 **Lavoro** sul PC dell'ufficio
+(vedi [Più scadenzari](#più-scadenzari-casa--lavoro)).
+
 ```
- Telefono (app sulla Home)  ──HTTPS──▶  PC: server.py  ──▶  note.json  (i dati)
-   • cattura rapida                       • salva le note       note.md    (versione leggibile,
-   • funziona anche offline               • controlla i            divisa per ambito
-   • notifiche                              promemoria             e scadenza)
-                                          • invia le notifiche
+                              ┌──HTTPS──▶  PC di casa:  server.py --name Personale  ──▶  note.json + note.md
+ Telefono (app sulla Home) ───┤
+   • cattura rapida           └──HTTPS──▶  PC ufficio:  server.py --name Lavoro     ──▶  note.json + note.md
+   • funziona anche offline
+   • notifiche da entrambi i PC
 ```
+
+Ogni PC tiene **solo le proprie note** nel proprio file: le note di lavoro non finiscono sul PC di casa
+e viceversa. L'app sul telefono le mostra insieme o separate.
 
 ## Cosa sa fare
 
@@ -79,11 +86,54 @@ Il modo più semplice per avere l'HTTPS, che funziona anche **fuori casa**, è *
 
 Poi apri l'app → ⚙︎ → **Attiva notifiche** → **Invia notifica di prova**.
 
+## Più scadenzari (casa + lavoro)
+
+Ogni PC esegue il proprio `server.py` con il proprio file. Sul telefono resta **una sola app**:
+mentre scrivi scegli dove salvare la nota (🏠 Personale / 💼 Lavoro), e nell'elenco puoi vedere
+**Tutti** oppure un solo scadenzario.
+
+### Sul PC di casa
+Come descritto sopra:
+```bash
+python server.py --file "C:\Users\TUONOME\Documents\Promemoria\note.json" --name Personale
+```
+Da qui installi l'app sul telefono.
+
+### Sul PC del lavoro
+1. Copia la cartella del programma sul PC del lavoro e installa Python (e `pip install -r requirements.txt`).
+2. **Copia il file `vapid_private.pem`** dalla cartella delle note del PC di casa
+   (es. `Documents\Promemoria\vapid_private.pem`) nella cartella del programma sul PC del lavoro.
+   Il telefono può ricevere notifiche push con una sola "chiave": entrambi i PC devono usare la stessa.
+   Se non lo fai, l'app te lo segnala in ⚙︎ → Notifiche, e le notifiche del lavoro arrivano solo ad app aperta.
+3. Avvia con `avvia-lavoro.bat` (modifica il percorso e gli ambiti se vuoi), oppure:
+   ```bash
+   python server.py --file "C:\Users\TUONOME\Documents\Scadenzario Lavoro\note.json" --name Lavoro --areas "Clienti,Fornitori,Amministrazione,Riunioni" --push-key vapid_private.pem
+   ```
+4. Rendilo raggiungibile in HTTPS come il PC di casa (Tailscale: installalo anche sul PC del lavoro con
+   lo stesso account, poi `tailscale serve --bg 8765`). Essendo un altro PC avrà un indirizzo suo,
+   es. `https://pc-lavoro.tuo-tailnet.ts.net`.
+
+### Sul telefono
+Apri l'app → ⚙︎ → **Aggiungi scadenzario** → incolla il collegamento stampato dal PC del lavoro,
+nella forma `https://pc-lavoro.tuo-tailnet.ts.net/?t=TOKEN`. L'app verifica il collegamento, prende nome
+e ambiti dal PC, e attiva le notifiche anche per quello.
+
+**Buono a sapersi**
+- Se un PC è spento, le note destinate a lui restano in coda sul telefono (il pallino diventa grigio)
+  e partono appena si riaccende; l'altro scadenzario continua a funzionare normalmente.
+- I promemoria di lavoro arrivano solo se il PC del lavoro è acceso all'ora del promemoria; altrimenti
+  compaiono alla prossima apertura dell'app.
+- Puoi **spostare** una nota da uno scadenzario all'altro: toccala → Scadenzario.
+- Ogni scadenzario ha i propri ambiti (es. Lavoro: Clienti, Fornitori… ; Personale: Casa, Salute…),
+  modificabili da ⚙︎ → tocca lo scadenzario.
+- PC aziendale: verifica con l'ufficio IT che si possano installare Python e Tailscale.
+  In alternativa puoi usare qualsiasi altro modo di esporre il server in HTTPS (parametri `--cert`/`--key`).
+
 ## Come arrivano le notifiche
 
 | Situazione | Cosa succede |
 |---|---|
-| PC acceso, `pywebpush` installato | Il PC invia una notifica push all'ora esatta, anche con l'app chiusa. |
+| PC acceso, `pywebpush` installato (e stessa chiave su tutti i PC) | Il PC invia una notifica push all'ora esatta, anche con l'app chiusa. |
 | PC acceso, senza `pywebpush` | La notifica compare quando apri l'app (o se è già aperta). |
 | PC spento all'ora del promemoria | Il promemoria compare alla prossima apertura dell'app. |
 
@@ -96,6 +146,17 @@ Per non perdere promemoria, conviene avviare il server insieme al PC
 - `note.md` viene **rigenerato** a ogni modifica: usalo per leggere, non per scrivere.
 - Gli ambiti si cambiano dall'app: ⚙︎ → Ambiti (uno per riga). Un `#nuovoambito` scritto in una nota
   viene aggiunto all'elenco in automatico.
+
+## Opzioni del server
+
+| Opzione | Significato |
+|---|---|
+| `--file` | file JSON delle note (accanto vengono creati `note.md`, `config.json` col token e la chiave push) |
+| `--name` | nome dello scadenzario mostrato nell'app (`Personale`, `Lavoro`, …) |
+| `--areas` | ambiti iniziali separati da virgola (usati solo quando il file viene creato) |
+| `--push-key` | file `vapid_private.pem` da usare (per condividere la chiave tra più PC) |
+| `--port` | porta (predefinita 8765) |
+| `--cert` / `--key` | certificato e chiave per HTTPS senza Tailscale |
 
 ## File del progetto
 
@@ -110,7 +171,7 @@ static/manifest.webmanifest   icona, scorciatoie, condivisione
 
 ## API (se vuoi collegarci altro, ad esempio script o Comandi Rapidi di iOS)
 
-Ogni richiesta richiede l'intestazione `Authorization: Bearer <token>`.
+Ogni scadenzario ha le sue API sul suo PC. Ogni richiesta richiede l'intestazione `Authorization: Bearer <token>`.
 
 | Metodo | Percorso | Descrizione |
 |---|---|---|

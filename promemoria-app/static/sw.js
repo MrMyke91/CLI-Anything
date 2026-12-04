@@ -1,5 +1,5 @@
 /* Service worker: app disponibile offline + notifiche push. */
-const CACHE = "promemoria-v1";
+const CACHE = "promemoria-v2";
 const SHELL = ["/", "/index.html", "/style.css", "/app.js", "/parse.js", "/manifest.webmanifest",
   "/icons/icon-192.png", "/icons/icon-512.png", "/icons/badge-96.png"];
 
@@ -37,10 +37,10 @@ self.addEventListener("push", (e) => {
   try { data = e.data ? e.data.json() : {}; } catch { data = { body: e.data && e.data.text() }; }
   const opts = {
     body: data.body || "",
-    tag: data.id || "promemoria",
+    tag: data.id ? `${data.src || "local"}:${data.id}` : "promemoria",
     icon: "/icons/icon-192.png",
     badge: "/icons/badge-96.png",
-    data: { id: data.id },
+    data: { id: data.id, src: data.src || "local" },
     renotify: true,
   };
   if (data.id && data.id !== "test") {
@@ -53,32 +53,36 @@ self.addEventListener("push", (e) => {
   );
 });
 
-async function token() {
+// Ogni scadenzario e' su un PC diverso: l'app salva qui indirizzi e token.
+async function source(id) {
   const c = await caches.open("promemoria-config");
-  const r = await c.match("/__token");
-  return r ? r.text() : "";
+  const r = await c.match("/__sources");
+  const list = r ? await r.json() : [];
+  return list.find((s) => s.id === id) || list.find((s) => s.id === "local") || { url: "", token: "" };
 }
 
-async function patch(id, fields) {
-  await fetch(`/api/notes/${id}`, {
+async function patch(srcId, id, fields) {
+  const s = await source(srcId);
+  await fetch(`${(s.url || "").replace(/\/+$/, "")}/api/notes/${id}`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${await token()}` },
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${s.token}` },
     body: JSON.stringify(fields),
   });
 }
 
 self.addEventListener("notificationclick", (e) => {
   const id = e.notification.data && e.notification.data.id;
+  const src = (e.notification.data && e.notification.data.src) || "local";
   e.notification.close();
   if (id && id !== "test" && e.action === "done") {
-    e.waitUntil(patch(id, { done: true }));
+    e.waitUntil(patch(src, id, { done: true }));
     return;
   }
   if (id && id !== "test" && e.action === "snooze") {
-    e.waitUntil(patch(id, { remind_at: new Date(Date.now() + 3600e3).toISOString() }));
+    e.waitUntil(patch(src, id, { remind_at: new Date(Date.now() + 3600e3).toISOString() }));
     return;
   }
-  const target = id && id !== "test" ? `/?nota=${encodeURIComponent(id)}` : "/";
+  const target = id && id !== "test" ? `/?nota=${encodeURIComponent(id)}&src=${encodeURIComponent(src)}` : "/";
   e.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((cs) => {
       for (const c of cs) {

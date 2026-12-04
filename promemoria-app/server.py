@@ -77,12 +77,13 @@ def fmt_local(dt: datetime) -> str:
 # --------------------------------------------------------------------------
 
 class Store:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, default_areas: list[str] | None = None):
         self.path = path
+        self.default_areas = default_areas or list(DEFAULT_AREAS)
         self.md_path = path.with_suffix(".md")
         self.lock = threading.RLock()
         self._mtime = 0.0
-        self.data: dict = {"areas": list(DEFAULT_AREAS), "notes": [], "push_subscriptions": []}
+        self.data: dict = {"areas": list(self.default_areas), "notes": [], "push_subscriptions": []}
         self.path.parent.mkdir(parents=True, exist_ok=True)
         if self.path.exists():
             self._load()
@@ -93,7 +94,7 @@ class Store:
     def _load(self) -> None:
         with self.path.open("r", encoding="utf-8") as fh:
             loaded = json.load(fh)
-        loaded.setdefault("areas", list(DEFAULT_AREAS))
+        loaded.setdefault("areas", list(self.default_areas))
         loaded.setdefault("notes", [])
         loaded.setdefault("push_subscriptions", [])
         self.data = loaded
@@ -275,6 +276,9 @@ class Store:
             return clean
 
     def add_subscription(self, sub: dict) -> None:
+        """``sub`` e' la sottoscrizione push del telefono; ``src`` (facoltativo)
+        e' l'id con cui il telefono identifica questo scadenzario."""
+        sub = {k: sub[k] for k in ("endpoint", "keys", "src") if k in sub}
         with self.lock:
             self.refresh()
             subs = self.data["push_subscriptions"]
@@ -315,7 +319,7 @@ class Store:
 # --------------------------------------------------------------------------
 
 class Pusher:
-    def __init__(self, config_dir: Path, contact: str):
+    def __init__(self, config_dir: Path, contact: str, key_file: str | None = None):
         self.enabled = False
         self.public_key_b64 = None
         self.contact = contact
@@ -329,7 +333,7 @@ class Pusher:
             return
         self._webpush = webpush
         self._exc = WebPushException
-        key_path = config_dir / "vapid_private.pem"
+        key_path = Path(key_file).expanduser() if key_file else config_dir / "vapid_private.pem"
         if key_path.exists():
             vapid = Vapid.from_file(str(key_path))
         else:
@@ -348,10 +352,11 @@ class Pusher:
             return 0
         sent = 0
         for sub in list(store.data["push_subscriptions"]):
+            info = {"endpoint": sub.get("endpoint"), "keys": sub.get("keys", {})}
             try:
                 self._webpush(
-                    subscription_info=sub,
-                    data=json.dumps(payload),
+                    subscription_info=info,
+                    data=json.dumps({**payload, "src": sub.get("src")}),
                     vapid_private_key=self.key_path,
                     vapid_claims={"sub": f"mailto:{self.contact}"},
                     ttl=24 * 3600,
@@ -368,12 +373,12 @@ class Pusher:
         return sent
 
 
-def reminder_loop(store: Store, pusher: Pusher, stop: threading.Event) -> None:
+def reminder_loop(store: Store, pusher: Pusher, stop: threading.Event, name: str) -> None:
     while not stop.is_set():
         try:
             for note in store.due_reminders():
                 payload = {
-                    "title": f"⏰ {note.get('area') or 'Promemoria'}",
+                    "title": f"⏰ {name} · {note.get('area') or 'Promemoria'}",
                     "body": note["text"]
                     + (f"\nScadenza: {fmt_local(parse_dt(note['due']))}" if parse_dt(note.get("due")) else ""),
                     "id": note["id"],
@@ -392,7 +397,7 @@ def reminder_loop(store: Store, pusher: Pusher, stop: threading.Event) -> None:
 # HTTP
 # --------------------------------------------------------------------------
 
-def make_handler(store: Store, pusher: Pusher, token: str):
+def make_handler(store: Store, pusher: Pusher, token: str, name: str):
     class Handler(BaseHTTPRequestHandler):
         server_version = "Promemoria/1.0"
 
@@ -400,6 +405,22 @@ def make_handler(store: Store, pusher: Pusher, token: str):
             if "/api/" in (args[0] if args else ""):
                 return
             super().log_message(fmt, *args)
+
+        # -- CORS: l'app installata da un PC deve poter parlare anche con
+        # l'altro (es. app installata dal PC di casa -> scadenzario del lavoro).
+        # L'accesso resta protetto dal token: nessun cookie viene usato.
+        def end_headers(self):
+            self.send_header("Access-Control-Allow-Origin", "*")
+            super().end_headers()
+
+        def do_OPTIONS(self):
+            self.send_response(204)
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+            self.send_header("Access-Control-Max-Age", "86400")
+            if self.headers.get("Access-Control-Request-Private-Network"):
+                self.send_header("Access-Control-Allow-Private-Network", "true")
+            self.end_headers()
 
         # -- helper ---------------------------------------------------------
         def _json(self, status: int, body) -> None:
@@ -448,7 +469,8 @@ def make_handler(store: Store, pusher: Pusher, token: str):
                     return self._static(path)
                 return self._json(405, {"error": "Metodo non consentito"})
             if path == "/api/ping":
-                return self._json(200, {"ok": True, "auth": self._authorized()})
+                auth = self._authorized()
+                return self._json(200, {"ok": True, "auth": auth, "name": name if auth else None})
             if not self._authorized():
                 return self._json(401, {"error": "Token mancante o errato"})
             try:
@@ -460,7 +482,7 @@ def make_handler(store: Store, pusher: Pusher, token: str):
             parts = path.strip("/").split("/")  # ["api", ...]
             if parts[1:] == ["notes"]:
                 if method == "GET":
-                    return self._json(200, store.snapshot())
+                    return self._json(200, {**store.snapshot(), "name": name})
                 if method == "POST":
                     return self._json(201, store.upsert(self._body()))
             if len(parts) == 3 and parts[1] == "notes":
@@ -481,7 +503,7 @@ def make_handler(store: Store, pusher: Pusher, token: str):
                 store.add_subscription(sub)
                 return self._json(200, {"ok": True})
             if parts[1:] == ["push", "test"] and method == "POST":
-                n = pusher.send(store, {"title": "Promemoria", "body": "Le notifiche funzionano ✅", "id": "test"})
+                n = pusher.send(store, {"title": f"Promemoria · {name}", "body": "Le notifiche funzionano ✅", "id": "test"})
                 return self._json(200, {"sent": n})
             return self._json(404, {"error": "Percorso sconosciuto"})
 
@@ -522,20 +544,26 @@ def main() -> None:
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--cert", help="Certificato TLS (opzionale, per HTTPS diretto)")
     ap.add_argument("--key", help="Chiave privata TLS (opzionale)")
+    ap.add_argument("--name", default="Personale",
+                    help="Nome dello scadenzario mostrato nell'app (es. Personale, Lavoro)")
+    ap.add_argument("--areas", help="Ambiti iniziali separati da virgola (solo per un file nuovo)")
+    ap.add_argument("--push-key", help="File vapid_private.pem da usare: per far arrivare le notifiche "
+                    "di piu' PC alla stessa app, tutti i PC devono usare lo stesso file")
     ap.add_argument("--contact", default="promemoria@example.com",
                     help="Email di contatto richiesta dal protocollo Web Push")
     args = ap.parse_args()
 
     data_file = Path(args.file).expanduser().resolve()
     config_dir = data_file.parent
-    store = Store(data_file)
+    areas = [a.strip() for a in args.areas.split(",") if a.strip()] if args.areas else None
+    store = Store(data_file, areas)
     cfg = load_config(config_dir)
-    pusher = Pusher(config_dir, args.contact)
+    pusher = Pusher(config_dir, args.contact, args.push_key)
 
     stop = threading.Event()
-    threading.Thread(target=reminder_loop, args=(store, pusher, stop), daemon=True).start()
+    threading.Thread(target=reminder_loop, args=(store, pusher, stop, args.name), daemon=True).start()
 
-    httpd = ThreadingHTTPServer((args.host, args.port), make_handler(store, pusher, cfg["token"]))
+    httpd = ThreadingHTTPServer((args.host, args.port), make_handler(store, pusher, cfg["token"], args.name))
     scheme = "http"
     if args.cert and args.key:
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -544,11 +572,13 @@ def main() -> None:
         scheme = "https"
 
     print("=" * 64)
-    print(" Promemoria in esecuzione")
+    print(f" Promemoria in esecuzione – scadenzario \"{args.name}\"")
     print(f"   Note salvate in : {data_file}")
     print(f"   Versione leggibile: {data_file.with_suffix('.md')}")
     print(f"   Indirizzo locale : {scheme}://localhost:{args.port}/?t={cfg['token']}")
     print(f"   Notifiche push   : {'attive' if pusher.enabled else 'disattivate (pip install pywebpush)'}")
+    if pusher.enabled:
+        print(f"   Chiave push      : {pusher.key_path}")
     print("   Apri sul telefono l'indirizzo HTTPS (vedi README) aggiungendo ?t=<token>")
     print("=" * 64)
     try:

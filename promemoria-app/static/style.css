@@ -21,6 +21,7 @@
   }
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { margin: 0; }
 body {
   font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -118,3 +119,23 @@ dialog .danger { color: var(--late); border-color: var(--late); }
 .dlg-actions { display: flex; gap: 8px; align-items: center; }
 .spacer { flex: 1; }
 .muted { color: var(--muted); font-size: 0.85rem; margin: 0; }
+
+/* Scadenzari */
+.target button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.filter { margin: 4px 12px 0; }
+.src-badge { font-weight: 600; }
+.sources { display: flex; flex-direction: column; gap: 6px; }
+.source {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px; text-align: left;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--bg); cursor: pointer; width: 100%;
+}
+.source .ico { font-size: 1.3rem; }
+.source .info { flex: 1; min-width: 0; }
+.source .info small { display: block; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.source .dot { font-size: 0.8rem; color: var(--ok); }
+.source .dot.offline { color: var(--muted); }
+.source .dot.auth { color: var(--late); }
+.source .dot.pending { color: var(--accent); }
+dialog h3 { margin: 6px 0 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+dialog select { width: 100%; }
+dialog code { font-size: 0.85em; }

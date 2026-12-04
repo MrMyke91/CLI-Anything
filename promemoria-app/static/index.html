@@ -26,6 +26,7 @@
     <textarea id="text" rows="3" placeholder="Scrivi un'idea o una scadenza…&#10;es. #lavoro domani alle 9 chiamare Marco"></textarea>
     <div id="preview" class="preview"></div>
 
+    <div class="row chips target" id="target-chips" aria-label="Scadenzario"></div>
     <div class="row chips" id="area-chips" aria-label="Ambito"></div>
 
     <div class="row chips" id="due-chips" aria-label="Scadenza">
@@ -60,6 +61,7 @@
     <button data-view="ideas">Idee</button>
     <button data-view="done">Fatte</button>
   </nav>
+  <div class="row chips filter" id="filter-chips" aria-label="Mostra"></div>
   <main id="list" class="list"></main>
 
   <!-- Modifica nota -->
@@ -67,6 +69,7 @@
     <form method="dialog" id="edit-form">
       <h2>Modifica</h2>
       <textarea id="e-text" rows="3"></textarea>
+      <label>Scadenzario <select id="e-src"></select></label>
       <label>Ambito <input id="e-area" list="area-list"></label>
       <datalist id="area-list"></datalist>
       <label>Scadenza <input type="datetime-local" id="e-due"></label>
@@ -84,15 +87,37 @@
   <dialog id="settings">
     <form method="dialog">
       <h2>Impostazioni</h2>
-      <p class="muted" id="server-info"></p>
+      <h3>Scadenzari</h3>
+      <div id="sources" class="sources"></div>
+      <button type="button" id="btn-add-src">➕ Aggiungi scadenzario</button>
+      <h3>Notifiche</h3>
       <button type="button" id="btn-notify">🔔 Attiva notifiche</button>
       <button type="button" id="btn-test">Invia notifica di prova</button>
-      <label>Ambiti (uno per riga)<textarea id="s-areas" rows="6"></textarea></label>
-      <label>Token di accesso <input id="s-token" type="password"></label>
+      <p class="muted" id="notify-info"></p>
       <div class="dlg-actions">
         <span class="spacer"></span>
-        <button value="cancel">Chiudi</button>
-        <button value="save" class="primary">Salva</button>
+        <button value="close" class="primary">Chiudi</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Scadenzario (aggiungi/modifica) -->
+  <dialog id="src-dlg">
+    <form method="dialog">
+      <h2 id="src-title">Scadenzario</h2>
+      <label>Collegamento del PC
+        <input id="src-link" type="url" inputmode="url" placeholder="https://pc-lavoro.tuo-tailnet.ts.net/?t=TOKEN">
+      </label>
+      <p class="muted">Incolla l'indirizzo che il server stampa all'avvio (con <code>?t=</code> e il token).</p>
+      <label>Nome <input id="src-name" placeholder="es. Lavoro"></label>
+      <label>Icona <input id="src-icon" maxlength="4" placeholder="💼"></label>
+      <label id="src-areas-lbl">Ambiti (uno per riga)<textarea id="src-areas" rows="5"></textarea></label>
+      <p class="muted" id="src-status"></p>
+      <div class="dlg-actions">
+        <button value="remove" class="danger" id="src-remove">Rimuovi</button>
+        <span class="spacer"></span>
+        <button value="cancel">Annulla</button>
+        <button value="save" class="primary" id="src-save">Salva</button>
       </div>
     </form>
   </dialog>
