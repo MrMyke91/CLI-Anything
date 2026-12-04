@@ -1,0 +1,2 @@
+# Opzionale: serve solo per ricevere le notifiche ad app chiusa.
+pywebpush>=2.0

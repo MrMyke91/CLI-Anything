@@ -1,0 +1,35 @@
+{
+  "name": "Promemoria – idee e scadenze",
+  "short_name": "Promemoria",
+  "description": "Appunta idee e scadenze in un attimo, salvate sul tuo PC.",
+  "lang": "it",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f4f1ea",
+  "theme_color": "#1f2a44",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    {
+      "name": "Nuova idea",
+      "short_name": "Idea",
+      "url": "/?nuova=idea",
+      "icons": [{ "src": "/icons/shortcut-idea.png", "sizes": "96x96", "type": "image/png" }]
+    },
+    {
+      "name": "Nuova scadenza",
+      "short_name": "Scadenza",
+      "url": "/?nuova=scadenza",
+      "icons": [{ "src": "/icons/shortcut-due.png", "sizes": "96x96", "type": "image/png" }]
+    }
+  ],
+  "share_target": {
+    "action": "/",
+    "method": "GET",
+    "params": { "title": "titolo", "text": "testo", "url": "url" }
+  }
+}

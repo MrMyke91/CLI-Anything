@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f2a44">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Promemoria">
+  <title>Promemoria</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Promemoria</h1>
+    <span id="sync" class="sync" title="Stato sincronizzazione">●</span>
+    <button id="btn-settings" class="icon-btn" aria-label="Impostazioni">⚙︎</button>
+  </header>
+
+  <div id="banner" class="banner" hidden></div>
+
+  <!-- Cattura rapida -->
+  <form id="capture" class="capture" autocomplete="off">
+    <textarea id="text" rows="3" placeholder="Scrivi un'idea o una scadenza…&#10;es. #lavoro domani alle 9 chiamare Marco"></textarea>
+    <div id="preview" class="preview"></div>
+
+    <div class="row chips" id="area-chips" aria-label="Ambito"></div>
+
+    <div class="row chips" id="due-chips" aria-label="Scadenza">
+      <button type="button" data-due="none" class="chip on">Nessuna scadenza</button>
+      <button type="button" data-due="today">Stasera 18:00</button>
+      <button type="button" data-due="tomorrow">Domani 9:00</button>
+      <button type="button" data-due="week">Tra 1 settimana</button>
+      <button type="button" data-due="custom">📅 Scegli…</button>
+    </div>
+    <input type="datetime-local" id="due-custom" hidden>
+
+    <div class="row">
+      <label for="remind" class="lbl">🔔 Promemoria</label>
+      <select id="remind">
+        <option value="none">Nessuno</option>
+        <option value="0">All'ora della scadenza</option>
+        <option value="10">10 minuti prima</option>
+        <option value="60" selected>1 ora prima</option>
+        <option value="1440">1 giorno prima</option>
+        <option value="custom">Orario personalizzato…</option>
+      </select>
+      <input type="datetime-local" id="remind-custom" hidden>
+    </div>
+
+    <button type="submit" class="save">Salva</button>
+  </form>
+
+  <!-- Elenco -->
+  <nav class="tabs" role="tablist">
+    <button data-view="upcoming" class="on">Scadenze</button>
+    <button data-view="areas">Ambiti</button>
+    <button data-view="ideas">Idee</button>
+    <button data-view="done">Fatte</button>
+  </nav>
+  <main id="list" class="list"></main>
+
+  <!-- Modifica nota -->
+  <dialog id="editor">
+    <form method="dialog" id="edit-form">
+      <h2>Modifica</h2>
+      <textarea id="e-text" rows="3"></textarea>
+      <label>Ambito <input id="e-area" list="area-list"></label>
+      <datalist id="area-list"></datalist>
+      <label>Scadenza <input type="datetime-local" id="e-due"></label>
+      <label>Promemoria <input type="datetime-local" id="e-remind"></label>
+      <div class="dlg-actions">
+        <button value="delete" class="danger">Elimina</button>
+        <span class="spacer"></span>
+        <button value="cancel">Annulla</button>
+        <button value="save" class="primary">Salva</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Impostazioni -->
+  <dialog id="settings">
+    <form method="dialog">
+      <h2>Impostazioni</h2>
+      <p class="muted" id="server-info"></p>
+      <button type="button" id="btn-notify">🔔 Attiva notifiche</button>
+      <button type="button" id="btn-test">Invia notifica di prova</button>
+      <label>Ambiti (uno per riga)<textarea id="s-areas" rows="6"></textarea></label>
+      <label>Token di accesso <input id="s-token" type="password"></label>
+      <div class="dlg-actions">
+        <span class="spacer"></span>
+        <button value="cancel">Chiudi</button>
+        <button value="save" class="primary">Salva</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/parse.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
